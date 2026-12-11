@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# caches et fichiers temporaires
+*.tmp
+*.tmp-claude-usage
+cache.json
+cache.lock
+rate_limits.json
+
+# sauvegardes et config locale
+*.bak
+*.bak-*
+config.toml
+!config.example.toml
+.env
+
+# éditeurs / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,43 @@
+# Copier vers : $(herdr plugin config-dir claude-usage)/config.toml
+# (= ~/.config/herdr/plugins/config/claude-usage/config.toml)
+# Toutes les clés sont optionnelles ; les valeurs ci-dessous sont les défauts.
+
+# Dossiers de transcripts Claude Code (vide = $CLAUDE_CONFIG_DIR/projects ou ~/.claude/projects)
+projects_dirs = []
+
+# Fenêtre lue et gardée en cache (jours). Les fichiers plus anciens ne sont jamais ouverts.
+retention_days = 30
+
+# Intervalle minimal entre deux relectures des transcripts (secondes).
+min_scan_interval_seconds = 15
+
+# Rafraîchissement automatique du space et du tableau de bord (secondes).
+dashboard_refresh_seconds = 15
+
+# Nom du workspace dédié (« space ») et position : "top" = replacé en tête à chaque
+# démarrage du serveur Herdr ; "keep" = laissé où vous l'avez mis.
+space_label = "✻ Claude"
+space_position = "top"
+
+# Segment optionnel de la barre d'onglets (sous-commande `segment`, non activé par défaut).
+# Éléments du segment de la barre d'onglets, dans l'ordre :
+#   limits = % session 5h et hebdo 7j   reset = temps avant reset 5h
+#   block  = bloc 5h en cours           today = aujourd'hui   week = 7 derniers jours
+# Si "limits" est inconnu, "block" est ajouté automatiquement.
+segment = ["limits", "today"]
+segment_prefix = "✻ "
+segment_separator = " · "
+
+# Afficher le coût estimé (équivalent tarif API).
+show_cost = true
+
+# Au-delà de cet âge, un % de limite est préfixé de "~" (mesure ancienne).
+stale_limits_minutes = 30
+
+# Surcharge de tarifs (USD par million de tokens), par id de modèle :
+# [pricing."claude-opus-5-5"]
+# input = 4.0
+# output = 20.0
+# cache_write_5m = 5.0
+# cache_write_1h = 8.0
+# cache_read = 0.20

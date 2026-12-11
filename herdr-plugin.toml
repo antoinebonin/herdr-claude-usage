@@ -1,0 +1,43 @@
+id = "claude-usage"
+name = "Claude Usage"
+version = "0.3.0"
+min_herdr_version = "0.9.5"
+description = "Consommation de tokens Claude Code (transcripts locaux) et limites du plan 5h / 7j"
+platforms = ["linux", "macos"]
+
+# Au démarrage du serveur : crée / répare le space « ✻ Claude » en tête de la barre latérale.
+[[startup]]
+command = ["python3", "claude_usage.py", "ensure-space"]
+
+# Crée le space si besoin et l'affiche.
+[[actions]]
+id = "space"
+title = "Claude usage : afficher le space (tokens par dépôt)"
+command = ["python3", "claude_usage.py", "focus-space"]
+
+# Ouvre le tableau de bord détaillé dans un popup.
+[[actions]]
+id = "dashboard"
+title = "Claude usage : tableau de bord"
+command = ["python3", "claude_usage.py", "open-dashboard"]
+
+# Force une relecture incrémentale des transcripts (le segment le fait déjà tout seul).
+[[actions]]
+id = "refresh"
+title = "Claude usage : rafraîchir le cache"
+command = ["python3", "claude_usage.py", "refresh"]
+
+[[panes]]
+id = "dashboard"
+title = "Claude usage"
+placement = "popup"
+width = "80%"
+height = "85%"
+command = ["python3", "claude_usage.py", "dashboard"]
+
+# Pane permanent du space : tokens par dépôt + valeurs de la barre latérale.
+[[panes]]
+id = "space"
+title = "Claude usage"
+placement = "split"
+command = ["python3", "claude_usage.py", "space"]
