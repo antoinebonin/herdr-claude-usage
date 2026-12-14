@@ -87,6 +87,16 @@ class ClaudeUsageTest(unittest.TestCase):
         self.assertIn("~/notes", rows)
         self.assertFalse(rows["~/notes"]["git"])
 
+    def test_worktree_with_relative_gitdir(self):
+        """git worktree.useRelativePaths : le chemin part du dossier du worktree."""
+        home = self.home.resolve()  # git et Claude Code manipulent des chemins réels
+        repo = home / "code" / "demo-api"
+        (repo / ".git").mkdir(parents=True)
+        wt = home / "wt" / "feature"
+        wt.mkdir(parents=True)
+        (wt / ".git").write_text("gitdir: ../../code/demo-api/.git/worktrees/feature\n")
+        self.assertEqual(self.cu.repo_of(str(wt)), (str(repo), True))
+
     def test_render_and_glance(self):
         (self.proj / "s.jsonl").write_text(_line("a", 10) + "\n")
         agg = self.cu.aggregate(self.cfg, self.cu.scan(self.cfg, force=True))

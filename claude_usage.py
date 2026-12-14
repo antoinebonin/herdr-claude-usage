@@ -217,7 +217,11 @@ def repo_of(cwd: str) -> tuple[str, bool]:
                     break
                 if g.is_file():
                     gitdir = g.read_text().strip().removeprefix("gitdir:").strip()
-                    main = gitdir.split("/.git/worktrees/")[0] if "/.git/worktrees/" in gitdir else str(d)
+                    main = str(d)
+                    if "/.git/worktrees/" in gitdir:
+                        main = gitdir.split("/.git/worktrees/")[0]
+                        if not os.path.isabs(main):  # worktree.useRelativePaths
+                            main = os.path.realpath(d / main)
                     res = (main, True)
                     break
             except OSError:
