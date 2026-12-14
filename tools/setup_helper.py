@@ -24,7 +24,9 @@ import json
 import re
 import shlex
 import shutil
+import stat
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -64,13 +66,25 @@ def backup(path: Path) -> Path:
 
 
 def write_with_backup(path: Path, text: str) -> None:
-    if path.exists():
+    """Écriture atomique. Un lien symbolique est suivi (dotfiles) et les droits du
+    fichier sont conservés ; un fichier créé ici est en 0600."""
+    target = path.resolve()
+    mode = None
+    if target.exists():
         say(f"  sauvegarde : {backup(path)}")
+        mode = stat.S_IMODE(target.stat().st_mode)
     else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp-claude-usage")
-    tmp.write_text(text)
-    tmp.replace(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=target.name + ".tmp-", dir=target.parent)  # 0600
+    tmp = Path(name)
+    try:
+        with open(fd, "w") as fh:
+            fh.write(text)
+        if mode is not None:
+            tmp.chmod(mode)
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # --------------------------------------------------------------------------

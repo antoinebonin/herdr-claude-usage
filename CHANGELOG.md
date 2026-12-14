@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- `install.sh` / `uninstall.sh` conservent les droits et les liens symboliques de
+  `settings.json` et `config.toml`.
+- Les caractères de contrôle issus des transcripts ne sont plus affichés ni envoyés à Herdr.
+- Le plugin ne ferme plus que les panes qu'il a ouverts, y compris à la désinstallation.
+
 ## 0.3.0
 
 - `install.sh` / `uninstall.sh` idempotents : prérequis, `herdr plugin link` (ou

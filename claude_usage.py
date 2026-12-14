@@ -32,6 +32,7 @@ import os
 import signal
 import sys
 import time
+import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -41,6 +42,8 @@ except ImportError:  # Python < 3.11
     tomllib = None
 
 PLUGIN_ID = "claude-usage"
+# Nom donné au pane du space : seul un pane qui le porte peut être fermé par le plugin.
+PANE_LABEL = "Claude usage (plugin)"
 HOME = Path.home()
 CACHE_VERSION = 4
 
@@ -235,6 +238,12 @@ def repo_of(cwd: str) -> tuple[str, bool]:
     return res
 
 
+def _clean(text) -> str:
+    """Retire les caractères de contrôle (séquences d'échappement, bidi…) d'un texte
+    venu d'un transcript, avant de l'afficher ou de l'envoyer à Herdr."""
+    return "".join(ch for ch in str(text) if unicodedata.category(ch) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
+
+
 def _rel_home(path: str) -> str:
     if path.startswith("@"):
         return path[1:]
@@ -260,7 +269,7 @@ def repo_labels(roots) -> dict[str, str]:
             out[r] = rel if rel.startswith(("/", "~")) or r.startswith("@") else "~/" + rel
         else:
             out[r] = "/".join(_rel_home(r).split("/")[-2:]) if count[n] > 1 else n
-    return out
+    return {r: _clean(label) for r, label in out.items()}
 
 
 def _projects_dirs(cfg) -> list[Path]:
@@ -515,7 +524,7 @@ def aggregate(cfg, cache=None, now=None) -> dict:
             _add(by_repo["30d"].setdefault(root, _bucket()), e, c)
         if ts >= t_7d:
             _add(periods["7d"], e, c)
-            _add(by_model.setdefault(e[1], _bucket()), e, c)
+            _add(by_model.setdefault(_clean(e[1]), _bucket()), e, c)
             _add(by_repo["7d"].setdefault(root, _bucket()), e, c)
             d = datetime.fromtimestamp(ts).date().isoformat()
             if d in by_day:
@@ -1016,26 +1025,37 @@ def cmd_space(cfg):
                     footer_text=" r : rafraîchir   (fermer le space : fermer le workspace)")
 
 
+def _space_panes(ws_id: str) -> tuple[list[str], list[str]]:
+    """(tous les panes du workspace, ceux que le plugin a ouverts)."""
+    panes = herdr_call("pane.list", {"workspace_id": ws_id}).get("panes", [])
+    return ([p["pane_id"] for p in panes],
+            [p["pane_id"] for p in panes if p.get("label") == PANE_LABEL])
+
+
 def ensure_space(cfg, focus: bool = False) -> str:
-    """Crée/répare le space « Claude » : workspace en première position dont le
-    pane unique exécute la vue `space`. Idempotent (startup hook + action)."""
+    """Crée/répare le space « Claude » : workspace en première position avec un
+    pane exécutant la vue `space`. Idempotent (startup hook + action). Les panes
+    que le plugin n'a pas ouverts ne sont jamais fermés."""
     label = cfg["space_label"]
     wss = herdr_call("workspace.list", {}).get("workspaces", [])
     ws = next((w for w in wss if w.get("label") == label), None)
+    target, stale = None, []
     if ws is None:
         r = herdr_call("workspace.create", {"cwd": str(HOME), "label": label, "focus": False})
         ws_id = r["workspace"]["workspace_id"]
-        stale = [r["root_pane"]["pane_id"]]
+        target = r["root_pane"]["pane_id"]
+        stale = [target]  # shell vide créé à l'instant
     else:
         ws_id = ws["workspace_id"]
-        alive = (ws.get("tokens") or {}).get("cu_alive")
-        stale = [] if alive else [p["pane_id"] for p in
-                                  herdr_call("pane.list", {"workspace_id": ws_id}).get("panes", [])]
-    if stale:
+        if not (ws.get("tokens") or {}).get("cu_alive"):
+            panes, stale = _space_panes(ws_id)
+            target = (stale or panes or [None])[0]
+    if target:
         opened = herdr_call("plugin.pane.open", {
             "plugin_id": PLUGIN_ID, "entrypoint": "space", "placement": "split",
-            "target_pane_id": stale[0], "focus": False})
+            "target_pane_id": target, "focus": False})
         new_pane = opened["plugin_pane"]["pane"]["pane_id"]
+        herdr_call("pane.rename", {"pane_id": new_pane, "label": PANE_LABEL})
         for pane_id in stale:
             if pane_id != new_pane:
                 herdr_call("pane.close", {"pane_id": pane_id})
@@ -1044,6 +1064,23 @@ def ensure_space(cfg, focus: bool = False) -> str:
     if focus:
         herdr_call("workspace.focus", {"workspace_id": ws_id})
     return ws_id
+
+
+def remove_space(cfg) -> None:
+    """Ferme le space ; s'il contient d'autres panes, ne ferme que ceux du plugin."""
+    for w in herdr_call("workspace.list", {}).get("workspaces", []):
+        if w.get("label") != cfg["space_label"]:
+            continue
+        ws_id = w["workspace_id"]
+        panes, ours = _space_panes(ws_id)
+        if ours and len(ours) == len(panes):
+            herdr_call("workspace.close", {"workspace_id": ws_id})
+            print(f"  space {ws_id} fermé")
+            continue
+        for pane_id in ours:
+            herdr_call("pane.close", {"pane_id": pane_id})
+        print(f"  space {ws_id} conservé : il contient des panes que le plugin ne reconnaît pas "
+              "(à fermer à la main si besoin)")
 
 
 def cmd_open_dashboard(_cfg):
@@ -1084,11 +1121,7 @@ def main(argv):
                            width=size.columns, height=max(size.lines, 60)))
         return 0
     if cmd == "remove-space":
-        label = cfg["space_label"]
-        for w in herdr_call("workspace.list", {}).get("workspaces", []):
-            if w.get("label") == label:
-                herdr_call("workspace.close", {"workspace_id": w["workspace_id"]})
-                print(f"  space {w['workspace_id']} fermé")
+        remove_space(cfg)
         return 0
     if cmd in ("ensure-space", "focus-space"):
         print(ensure_space(cfg, focus=(cmd == "focus-space")))

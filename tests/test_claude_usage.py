@@ -108,6 +108,49 @@ class ClaudeUsageTest(unittest.TestCase):
         self.assertEqual(lim["windows"]["five_hour"]["pct"], 42.0)
         self.assertIn("seven_day", lim["expired"])  # reset passé : valeur inconnue
 
+    def test_control_characters_are_stripped(self):
+        (self.proj / "s.jsonl").write_text(
+            _line("a", 1, cwd="/tmp/evil\x1b]0;PWNED\x07\u202e", model="m\x1b[2J") + "\n")
+        agg = self.cu.aggregate(self.cfg, self.cu.scan(self.cfg, force=True))
+        out = (self.cu.render_report(self.cfg, agg, color=False, width=120)
+               + self.cu.render_repos(self.cfg, agg, color=False, width=120)
+               + str(self.cu.glance_tokens(self.cfg, agg)["cu_top"]))
+        for ch in ("\x1b", "\x07", "\u202e"):
+            self.assertNotIn(ch, out)
+
+    def _fake_herdr(self, panes, tokens=None):
+        calls = []
+
+        def call(method, params):
+            calls.append((method, params))
+            if method == "workspace.list":
+                return {"workspaces": [{"workspace_id": "w1", "label": self.cfg["space_label"],
+                                        "tokens": tokens or {}}]}
+            if method == "pane.list":
+                return {"panes": panes}
+            if method == "plugin.pane.open":
+                return {"plugin_pane": {"pane": {"pane_id": "w1:p9"}}}
+            return {}
+
+        self.cu.herdr_call = call
+        return calls
+
+    def test_only_plugin_panes_are_closed(self):
+        user = {"pane_id": "w1:p1"}
+        ours = {"pane_id": "w1:p2", "label": self.cu.PANE_LABEL}
+        for panes, closed in (([user, ours], ["w1:p2"]), ([user], [])):
+            calls = self._fake_herdr(panes)
+            self.cu.ensure_space(self.cfg)
+            self.assertEqual([p["pane_id"] for m, p in calls if m == "pane.close"], closed)
+            self.assertIn(("pane.rename", {"pane_id": "w1:p9", "label": self.cu.PANE_LABEL}), calls)
+            calls = self._fake_herdr(panes)
+            self.cu.remove_space(self.cfg)
+            self.assertEqual([p["pane_id"] for m, p in calls if m == "pane.close"], closed)
+            self.assertNotIn("workspace.close", [m for m, _ in calls])
+        calls = self._fake_herdr([ours])
+        self.cu.remove_space(self.cfg)
+        self.assertIn("workspace.close", [m for m, _ in calls])
+
 
 if __name__ == "__main__":
     unittest.main()

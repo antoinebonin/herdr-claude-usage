@@ -99,6 +99,22 @@ class StatuslineTest(unittest.TestCase):
             self.assertEqual(len(list(Path(tmp).glob("settings.json.bak-claude-usage-*"))), 1)
             self.assertIn("statusLine", json.loads(p.read_text()))
 
+    def test_mode_and_symlink_are_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            real = Path(tmp) / "dotfiles" / "settings.json"
+            real.parent.mkdir()
+            real.write_text('{"a": 1}\n')
+            real.chmod(0o600)
+            link = Path(tmp) / "settings.json"
+            link.symlink_to(real)
+            self.assertEqual(h.main(["statusline-set", "--settings", str(link), "--tap", "/x/statusline_tap.py"]), 0)
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(real.stat().st_mode & 0o777, 0o600)
+            self.assertIn("statusLine", json.loads(real.read_text()))
+            new = Path(tmp) / "new.json"
+            h.write_with_backup(new, "{}\n")
+            self.assertEqual(new.stat().st_mode & 0o777, 0o600)
+
 
 if __name__ == "__main__":
     unittest.main()
