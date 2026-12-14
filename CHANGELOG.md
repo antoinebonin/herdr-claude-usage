@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- Prévision d'atteinte des limites du plan au rythme actuel : tableau de bord, barre
+  latérale (session 5 h) et texte des alertes.
+
 ## 0.5.0
 
 - Alertes quand une limite du plan franchit un seuil réglable (`alerts`) : notification

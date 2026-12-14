@@ -38,6 +38,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import alerts
+import forecast
 import i18n
 from i18n import config_paths, t
 
@@ -566,6 +567,7 @@ def aggregate(cfg, cache=None, now=None) -> dict:
         "by_day": by_day,
         "by_repo": _repo_tables(by_repo, repo_git),
         "limits": limits,
+        "forecast": forecast.compute(limits, forecast.load_history(cache_dir() / "history.json"), now),
         "files_tracked": len(cache["files"]),
         "entries_cached": len(cache["entries"]),
     }
@@ -620,6 +622,14 @@ def alert_mark(cfg, name: str, pct: float) -> str:
     """Repère visible même quand les notifications Herdr sont désactivées."""
     levels = alerts.thresholds(cfg["alerts"])[0]
     return " ⚠" if alerts.reached(pct, levels.get(name, [])) is not None else ""
+
+
+def record_history(agg) -> None:
+    """Mémorise la mesure courante, pour estimer le rythme récent."""
+    try:
+        forecast.record(cache_dir() / "history.json", agg["limits"])
+    except OSError as exc:
+        print(f"claude-usage: {exc}", file=sys.stderr)
 
 
 def segment_text(cfg, agg) -> str:
@@ -704,6 +714,13 @@ def render_report(cfg, agg, color: bool, width: int = 100) -> str:
             if w.get("resets_at"):
                 reset = t("reset_in", when=fwhen(w["resets_at"], now), duration=fdur(w["resets_at"] - now))
             L.append(f"   {labels.get(name, name):<{label_w}}{_bar(w['pct'], 24, st)} {w['pct']:5.1f}%   {st.dim(reset)}")
+            f = agg["forecast"].get(name)
+            if f:
+                if f["hit_at"]:
+                    text = st(t("forecast_hit", when=fwhen(f["hit_at"], now)), "33")
+                else:
+                    text = st.dim(t("forecast_at_reset", pct=f"{f['at_reset']:.0f}"))
+                L.append(f"   {'':<{label_w}}→ {text}")
     else:
         if lim["expired"]:
             L.append("   " + st(t("expired"), "33"))
@@ -881,7 +898,7 @@ def cmd_dashboard(cfg):
         print(render_report(cfg, aggregate(cfg), color=False))
         return 0
     return run_live(cfg, lambda c, a, color, width, height: render_report(c, a, color, width),
-                    footer_text=t("footer_dashboard"))
+                    on_tick=record_history, footer_text=t("footer_dashboard"))
 
 
 # --------------------------------------------------------------------------
@@ -920,6 +937,9 @@ def glance_tokens(cfg, agg) -> dict:
     parts = [f"{lab} {mark}{lim['windows'][n]['pct']:.0f}%{alert_mark(cfg, n, lim['windows'][n]['pct'])}"
              for n, lab in (("five_hour", "5h"), ("seven_day", t("week_short"))) if n in lim["windows"]]
     b = agg["block"]
+    hit = agg["forecast"].get("five_hour", {}).get("hit_at")
+    if parts and hit and "five_hour" in lim["windows"]:
+        parts[0] += f" →{fwhen(hit, agg['generated_at'])}"
     if parts:
         limits = " · ".join(parts)
     elif b and b["requests"]:
@@ -953,6 +973,9 @@ def send_alerts(cfg, agg) -> None:
         body = t("alert_body", threshold=f"{level:g}")
         if w.get("resets_at"):
             body += " · " + t("reset_in", when=fwhen(w["resets_at"], now), duration=fdur(w["resets_at"] - now))
+        hit = agg.get("forecast", {}).get(name, {}).get("hit_at")
+        if hit:
+            body += " · " + t("forecast_hit", when=fwhen(hit, now))
         title = t("alert_title", label=t("limit_" + name), pct=f"{w['pct']:.0f}")
         if notify(cfg, title, body).get("shown"):
             state[name] = {"level": level, "resets_at": w.get("resets_at")}
@@ -1067,6 +1090,7 @@ def cmd_space(cfg):
     report = _space_reporter(cfg)
 
     def tick(agg):
+        record_history(agg)
         try:
             send_alerts(cfg, agg)
         except Exception as exc:  # une alerte en échec ne bloque pas la barre latérale
