@@ -1,6 +1,11 @@
 # Changelog
 
-## Non publié\n\n- Un worktree à chemin relatif (`worktree.useRelativePaths`) est rattaché à son dépôt principal.\n- Tests lancés par GitHub Actions sur Linux et macOS.\n\n## 0.4.0
+## 0.4.1
+
+- Un worktree à chemin relatif (`worktree.useRelativePaths`) est rattaché à son dépôt principal.
+- Tests lancés par GitHub Actions sur Linux et macOS.
+
+## 0.4.0
 
 - `INSTALL_AGENT.md` : installation guidée par un agent, qui pose les questions avant d'agir.
 - Interface en anglais, français et espagnol, selon la locale du système ou la préférence
