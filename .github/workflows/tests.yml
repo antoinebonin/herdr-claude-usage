@@ -16,6 +16,13 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         # 3.9 : version minimale du plugin ; 3.11 : minimale de l'installateur.
         python: ["3.9", "3.11", "3.14"]
+        exclude:
+          # Pas de Python 3.9 fourni pour l'Ubuntu de ubuntu-latest (26.04).
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python: "3.9"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
