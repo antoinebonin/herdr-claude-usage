@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 0.5.0
 
 - Alertes quand une limite du plan franchit un seuil réglable (`alerts`) : notification
   Herdr et repère `⚠` dans la barre latérale. Commande `test-alert`.
