@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- Installation par un agent : mode géré par Herdr par défaut, et clone placé dans un
+  dossier fixe sans poser la question.
+
 ## 0.6.0
 
 - Prévision d'atteinte des limites du plan au rythme actuel : tableau de bord, barre
