@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## 0.6.0
 
 - Prévision d'atteinte des limites du plan au rythme actuel : tableau de bord, barre
   latérale (session 5 h) et texte des alertes.
