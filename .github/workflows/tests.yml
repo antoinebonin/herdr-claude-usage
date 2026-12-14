@@ -1,9 +1,12 @@
 name: tests
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    branches: [main]
+    # Une PR qui ne change que la version (release) ne lance pas les tests.
+    paths-ignore:
+      - CHANGELOG.md
+      - herdr-plugin.toml
 
 permissions:
   contents: read
