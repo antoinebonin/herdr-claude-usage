@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Alertes quand une limite du plan franchit un seuil réglable (`alerts`) : notification
+  Herdr et repère `⚠` dans la barre latérale. Commande `test-alert`.
+
 ## 0.4.1
 
 - Un worktree à chemin relatif (`worktree.useRelativePaths`) est rattaché à son dépôt principal.

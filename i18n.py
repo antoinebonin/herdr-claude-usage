@@ -124,11 +124,11 @@ MESSAGES = {
 
     # Commandes
     "usage": ("Usage: claude_usage.py segment|dashboard|report|json|refresh|open-dashboard|"
-              "space|repos|ensure-space|focus-space|remove-space",
+              "space|repos|ensure-space|focus-space|remove-space|test-alert",
               "Usage : claude_usage.py segment|dashboard|report|json|refresh|open-dashboard|"
-              "space|repos|ensure-space|focus-space|remove-space",
+              "space|repos|ensure-space|focus-space|remove-space|test-alert",
               "Uso: claude_usage.py segment|dashboard|report|json|refresh|open-dashboard|"
-              "space|repos|ensure-space|focus-space|remove-space"),
+              "space|repos|ensure-space|focus-space|remove-space|test-alert"),
     "config_ignored": ("config ignored ({path}): {error}", "config ignorée ({path}): {error}",
                        "configuración ignorada ({path}): {error}"),
     "unknown_language": ("unknown language '{value}' (expected auto, en, fr or es)",
@@ -143,6 +143,22 @@ MESSAGES = {
                    "(à fermer à la main si besoin)",
                    "  space {id} conservado: contiene panes que el plugin no reconoce "
                    "(ciérrelo a mano si hace falta)"),
+
+    # Alertes
+    "alert_title": ("Claude: {label} at {pct}%", "Claude : {label} à {pct} %", "Claude: {label} al {pct} %"),
+    "alert_body": ("Alert threshold of {threshold}% reached", "Seuil d'alerte de {threshold} % atteint",
+                   "Umbral de alerta del {threshold} % alcanzado"),
+    "alert_invalid": ("invalid alert setting ignored: {value}", "réglage d'alerte invalide ignoré : {value}",
+                      "ajuste de alerta no válido, se ignora: {value}"),
+    "alert_test_title": ("Claude: test alert", "Claude : alerte d'essai", "Claude: alerta de prueba"),
+    "alert_test_body": ("Plan limit alerts will look like this.", "Les alertes de limites ressembleront à ceci.",
+                        "Así se verán las alertas de límites."),
+    "alert_shown": ("Notification shown.", "Notification affichée.", "Notificación mostrada."),
+    "alert_not_shown": ("Notification not shown (reason: {reason}).", "Notification non affichée (raison : {reason}).",
+                        "Notificación no mostrada (motivo: {reason})."),
+    "alert_enable_hint": ('Enable them in Herdr\'s config.toml:\n  [ui.toast]\n  delivery = "herdr"  # or "terminal", "system"',
+                          'Activez-les dans le config.toml de Herdr :\n  [ui.toast]\n  delivery = "herdr"  # ou "terminal", "system"',
+                          'Actívelas en el config.toml de Herdr:\n  [ui.toast]\n  delivery = "herdr"  # o "terminal", "system"'),
 
     # setup_helper.py
     "backup": ("  backup: {path}", "  sauvegarde : {path}", "  copia de seguridad: {path}"),
