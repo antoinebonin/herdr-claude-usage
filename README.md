@@ -1,17 +1,29 @@
-# claude-usage — plugin Herdr
+# claude-usage — Herdr plugin
 
-Plugin pour [Herdr](https://herdr.dev) qui affiche votre consommation de tokens
-**Claude Code**, ventilée par dépôt git, et l'utilisation des limites de votre plan
-Claude (fenêtre de 5 h, semaine).
+A plugin for [Herdr](https://herdr.dev) that shows your **Claude Code** token usage,
+broken down by git repository, along with how much of your Claude plan limits you have
+used (5-hour window, week).
 
-- Un space **« ✻ Claude »** tout en haut de la barre latérale, pour un coup d'œil ;
-- un clic dessus : le détail des tokens **par dépôt** (aujourd'hui / 7 jours / 30 jours) ;
-- `prefix+u` : un tableau de bord complet en popup.
+- A **"✻ Claude"** space at the very top of the sidebar, for a quick glance;
+- one click on it: token details **by repository** (today / 7 days / 30 days);
+- `prefix+u`: a full dashboard in a popup.
 
-Tout est calculé **localement** à partir des fichiers de Claude Code : aucun appel
-réseau, aucun identifiant lu, aucune dépendance (Python standard).
+Everything is computed **locally** from Claude Code's files: no network calls, no
+credentials read, no dependencies (Python standard library only).
 
-## Démarrage rapide
+The interface is available in English, French and Spanish (see [Language](#language)).
+
+## Quick start
+
+**With an agent**: give it this instruction, and it will ask you the relevant questions
+before installing ([INSTALL_AGENT.md](INSTALL_AGENT.md), written in French; the agent
+answers in your language).
+
+```text
+Install this plugin by following https://raw.githubusercontent.com/antoinebonin/herdr-claude-usage/main/INSTALL_AGENT.md
+```
+
+**By hand**:
 
 ```sh
 git clone https://github.com/antoinebonin/herdr-claude-usage.git
@@ -19,170 +31,187 @@ cd herdr-claude-usage
 ./install.sh
 ```
 
-C'est tout : le space « ✻ Claude » apparaît en tête de la barre latérale. Le script
-propose aussi (sans l'imposer) de brancher la status line de Claude Code pour avoir des
-pourcentages de limites toujours à jour.
+That's it: the "✻ Claude" space appears at the top of the sidebar. The script also
+offers (without forcing it) to hook into Claude Code's status line, so that the limit
+percentages are always up to date.
 
-Mise à jour : `git pull && ./install.sh`. Désinstallation : `./uninstall.sh`.
+Update: `git pull && ./install.sh`. Uninstall: `./uninstall.sh`.
 
-### Prérequis
+### Requirements
 
-- Herdr **0.9.5** ou plus récent ;
-- Python **3.11** ou plus récent (`python3`) ; le plugin lui-même tourne dès 3.9,
-  mais l'installateur et le fichier de configuration du plugin ont besoin de `tomllib` ;
-- Claude Code (les transcripts de `~/.claude/projects`) ;
-- Linux ou macOS.
+- Herdr **0.9.5** or newer;
+- Python **3.11** or newer (`python3`); the plugin itself runs from 3.9, but the
+  installer and the plugin's configuration file need `tomllib`;
+- Claude Code (the transcripts in `~/.claude/projects`);
+- Linux or macOS.
 
-## Aperçu
+## Preview
 
-Dans la barre latérale (données d'exemple) :
+In the sidebar (sample data):
 
 ```
  ✻ Claude
-   5h 34% · 7j 12%
-   auj. 18.4M · $9.12
-   ▸ mon-api 61%
- ◦ mon-api
+   5h 34% · 7d 12%
+   today 18.4M · $9.12
+   ▸ my-api 61%
+ ◦ my-api
    main
- ◦ site-vitrine
+ ◦ showcase-site
 ```
 
-En sélectionnant le space « ✻ Claude » :
+When you select the "✻ Claude" space:
 
 ```
- ✻ Claude Code — tokens par dépôt   maj 14:32:05
- 5h 34% · 7j 12%  │  auj. 18.4M · $9.12  │  reset 5h 17:00
+ ✻ Claude Code — tokens by repository   upd 14:32:05
+ 5h 34% · 7d 12%  │  today 18.4M · $9.12  │  5h reset 17:00
 
- Aujourd'hui  3 dépôt(s)
- Dépôt               Req.   Entrée   Sortie  Cache écr  Cache lu    Total    Coût*
- mon-api              142      310    61.2k       402k     10.6M    11.1M    $5.48
- site-vitrine          88      176    40.3k       233k      6.0M     6.3M    $3.11
- ~/notes ·             21       44     6.1k      31.0k      980k     1.0M    $0.53
- Total                251      530     108k       666k     17.6M    18.4M    $9.12
+ Today  3 repo(s)
+ Repository          Req.    Input   Output  Cache wr  Cache rd    Total    Cost*
+ my-api               142      310    61.2k      402k     10.6M    11.1M    $5.48
+ showcase-site         88      176    40.3k      233k      6.0M     6.3M    $3.11
+ ~/notes ·             21       44     6.1k     31.0k      980k     1.0M    $0.53
+ Total                251      530     108k      666k     17.6M    18.4M    $9.12
 
- 7 jours  5 dépôt(s)
+ 7 days  5 repo(s)
  …
- · = dossier hors dépôt git.  Tri par tokens.  * coût estimé au tarif API public.
+ · = folder outside git.  Sorted by tokens.  * cost estimated at public API prices.
 ```
 
-Le tableau de bord (`prefix+u`) ajoute les barres de limites avec l'heure de reset,
-le bloc de 5 h en cours (tokens, coût, rythme $/h), le détail par modèle et un
-histogramme par jour. `r` rafraîchit, `q` ou `Échap` ferme.
+The dashboard (`prefix+u`) adds the limit bars with their reset time, the current 5-hour
+block (tokens, cost, $/h rate), a breakdown by model and a per-day histogram. `r`
+refreshes, `q` or `Esc` closes.
 
-## Fonctionnement
+## Language
 
-- **Tokens** : lus dans `~/.claude/projects/**/*.jsonl` (sous-agents compris), champ
-  `message.usage` des réponses, dédupliquées par `message.id` + `requestId`. Lecture
-  incrémentale (seules les nouvelles lignes sont lues), fichiers de plus de 30 jours
-  ignorés. Cache : `~/.cache/herdr-claude-usage/`.
-- **Par dépôt** : le répertoire de travail de chaque réponse est ramené à la racine de
-  son dépôt git ; un worktree est rattaché à son dépôt principal. Les dossiers hors git
-  sont affichés avec leur chemin depuis `~` et marqués `·`.
-- **Coût** : *estimation* au tarif public de l'API Anthropic (entrée, sortie, écriture et
-  lecture de cache, par modèle). Ce n'est pas le prix d'un abonnement Pro / Max, mais
-  un équivalent API, pratique pour comparer.
-- **Limites du plan** : la mesure la plus récente entre
-  1. le *tap* de status line (`statusline_tap.py`), qui enregistre le champ
-     `rate_limits` que Claude Code transmet à sa status line (à jour à chaque réponse) ;
-  2. le cache local de Claude Code (`cachedUsageUtilization` dans `~/.claude.json`,
-     rafraîchi par `/usage` ; seule cette clé est lue).
+The interface (space, sidebar, dashboard, status line, installer) is available in
+English, French and Spanish. The language is chosen in this order:
 
-  Une mesure dont la fenêtre est déjà réinitialisée est ignorée (valeur inconnue).
-- **Space** : un workspace Herdr dédié, gardé en tête par un *startup hook* du plugin.
-  Son unique pane affiche la vue par dépôt et publie les valeurs courtes de la barre
-  latérale (métadonnées de workspace `$cu_limits`, `$cu_today`, `$cu_top`).
+1. the `CLAUDE_USAGE_LANG` environment variable (`en`, `fr`, `es`);
+2. the `language` key of the [configuration](#configuration) (`auto` by default);
+3. the system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`); on macOS, when no locale is set,
+   the language from System Settings;
+4. English.
 
-## Ce que fait `install.sh`
+After changing it, apply it to the space with
+`python3 claude_usage.py remove-space && python3 claude_usage.py ensure-space`.
+The action and pane titles declared in `herdr-plugin.toml` remain in French.
 
-1. vérifie les prérequis ;
-2. enregistre le plugin auprès de Herdr (`herdr plugin link` sur ce dossier) ;
-3. ajoute à `~/.config/herdr/config.toml`, **après sauvegarde**
-   (`config.toml.bak-claude-usage-<date>`), deux blocs balisés
-   `# >>> claude-usage … # <<< claude-usage <<<` :
-   - les lignes `$cu_*` de la barre latérale (`[ui.sidebar.spaces] rows`, en gardant
-     les lignes par défaut de Herdr) ;
-   - le raccourci `prefix+u` vers le tableau de bord.
+Translations live in `i18n.py`, one entry per message: `(English, French, Spanish)`.
 
-   Rien n'est dupliqué si c'est déjà présent. Si vous avez déjà personnalisé ces
-   réglages ou si le raccourci est pris, votre config n'est pas modifiée : le script
-   affiche ce qu'il faut ajouter à la main ;
-4. recharge la config et crée le space ;
-5. propose (question o/N, jamais d'office) de brancher le tap dans la `statusLine` de
-   `~/.claude/settings.json`, après sauvegarde. Une status line existante est conservée :
-   le tap s'insère devant avec `--chain` et lui transmet les mêmes données.
+## How it works
 
-Options : `--key <raccourci>`, `--no-key`, `--statusline`, `--no-statusline`,
-`--github [antoinebonin/herdr-claude-usage]`. Le script est relançable sans risque.
+- **Tokens**: read from `~/.claude/projects/**/*.jsonl` (sub-agents included), from the
+  `message.usage` field of responses, deduplicated by `message.id` + `requestId`. Reads
+  are incremental (only new lines), and files older than 30 days are ignored. Cache:
+  `~/.cache/herdr-claude-usage/`.
+- **By repository**: each response's working directory is resolved to the root of its
+  git repository; a worktree is counted with its main repository. Folders outside git
+  are shown with their path from `~` and marked `·`.
+- **Cost**: an *estimate* at Anthropic's public API prices (input, output, cache writes
+  and reads, per model). It is not the price of a Pro / Max subscription, but an API
+  equivalent, handy for comparisons.
+- **Plan limits**: the most recent reading of
+  1. the status line *tap* (`statusline_tap.py`), which saves the `rate_limits` field
+     that Claude Code passes to its status line (updated on every response);
+  2. Claude Code's local cache (`cachedUsageUtilization` in `~/.claude.json`, refreshed
+     by `/usage`; only this key is read).
 
-### Installation gérée par Herdr
+  A reading whose window has already reset is ignored (value unknown).
+- **Space**: a dedicated Herdr workspace, kept at the top by a plugin *startup hook*.
+  Its single pane shows the per-repository view and publishes the short sidebar values
+  (workspace metadata `$cu_limits`, `$cu_today`, `$cu_top`).
 
-Herdr sait aussi installer un plugin directement depuis GitHub
-(`herdr plugin install`), dans un dossier qu'il gère et met à jour lui-même
-(`herdr plugin update`). Pour l'utiliser tout en ajoutant les réglages ci-dessus :
+## What `install.sh` does
+
+1. checks the requirements;
+2. registers the plugin with Herdr (`herdr plugin link` on this folder);
+3. adds two marked blocks (`# >>> claude-usage … # <<< claude-usage <<<`) to
+   `~/.config/herdr/config.toml`, **after backing it up**
+   (`config.toml.bak-claude-usage-<date>`):
+   - the `$cu_*` sidebar rows (`[ui.sidebar.spaces] rows`, keeping Herdr's default
+     rows);
+   - the `prefix+u` shortcut to the dashboard.
+
+   Nothing is duplicated if it is already there. If you have already customised these
+   settings, or the shortcut is taken, your config is left untouched: the script shows
+   what to add by hand;
+4. reloads the config and creates the space;
+5. offers (a y/N question, never by default) to hook the tap into the `statusLine` of
+   `~/.claude/settings.json`, after backing it up. An existing status line is kept: the
+   tap goes in front of it with `--chain` and passes it the same data.
+
+Options: `--key <shortcut>`, `--no-key`, `--statusline`, `--no-statusline`,
+`--github [antoinebonin/herdr-claude-usage]`. The script is safe to run again.
+
+### Herdr-managed installation
+
+Herdr can also install a plugin straight from GitHub (`herdr plugin install`), in a
+folder it manages and updates itself (`herdr plugin update`). To use that while still
+adding the settings above:
 
 ```sh
 ./install.sh --github     # = herdr plugin install antoinebonin/herdr-claude-usage
 ```
 
-Le tap de status line est alors copié dans `~/.local/share/herdr-claude-usage/`,
-car le dossier géré par Herdr change à chaque mise à jour.
+The status line tap is then copied to `~/.local/share/herdr-claude-usage/`, because the
+Herdr-managed folder changes with every update.
 
 ## Configuration
 
-Facultative. Copiez `config.example.toml` vers
-`$(herdr plugin config-dir claude-usage)/config.toml` et ajustez : nom et position du
-space, rafraîchissement, affichage du coût, rétention, surcharges de tarifs. Si vous
-renommez le space (`space_label`), renommez aussi le workspace existant.
+Optional. Copy `config.example.toml` to
+`$(herdr plugin config-dir claude-usage)/config.toml` and adjust: language, space name
+and position, refresh interval, cost display, retention, price overrides. If you rename
+the space (`space_label`), rename the existing workspace too.
 
-Segment optionnel en haut à droite de la barre d'onglets (`[ui]` de `config.toml`) :
+Optional segment at the top right of the tab bar (`[ui]` in `config.toml`):
 
 ```toml
 tab_bar_right = [
-  { type = "command", command = "python3 /chemin/vers/herdr-claude-usage/claude_usage.py segment", interval_seconds = 30, timeout_seconds = 10 },
+  { type = "command", command = "python3 /path/to/herdr-claude-usage/claude_usage.py segment", interval_seconds = 30, timeout_seconds = 10 },
 ]
 ```
 
-## Commandes utiles
+## Useful commands
 
 ```sh
-python3 claude_usage.py repos         # vue par dépôt, rendue une fois
-python3 claude_usage.py report        # tableau de bord, rendu une fois
-python3 claude_usage.py json          # agrégats bruts
-python3 claude_usage.py ensure-space  # recrée / répare le space
+python3 claude_usage.py repos         # per-repository view, rendered once
+python3 claude_usage.py report        # dashboard, rendered once
+python3 claude_usage.py json          # raw aggregates
+python3 claude_usage.py ensure-space  # recreate / repair the space
 herdr plugin action list --plugin claude-usage
 herdr plugin log list --plugin claude-usage
 ```
 
-Tests : `python3 -m unittest discover -s tests`
+Tests: `python3 -m unittest discover -s tests`
 
-## Désinstallation
+## Uninstalling
 
 ```sh
-./uninstall.sh            # ferme le space, retire le plugin et les blocs balisés
-./uninstall.sh --purge    # + supprime le cache
+./uninstall.sh            # closes the space, removes the plugin and the marked blocks
+./uninstall.sh --purge    # + deletes the cache
 ```
 
-Le script demande avant de retirer le tap de status line (votre status line d'origine
-est alors restaurée) ; `--statusline` / `--keep-statusline` pour ne pas être interrogé.
-Des sauvegardes sont faites avant chaque modification.
+The script asks before removing the status line tap (your original status line is then
+restored); use `--statusline` / `--keep-statusline` to skip the question. Backups are
+made before every change.
 
-## Confidentialité
+## Privacy
 
-Le plugin ne fait aucun appel réseau et ne lit aucun identifiant
-(`~/.claude/.credentials.json` n'est jamais ouvert). Dans `~/.claude.json`, seule la
-clé `cachedUsageUtilization` est lue. Le tap de status line n'enregistre que le champ
-`rate_limits`. Les données restent dans `~/.cache/herdr-claude-usage/`.
+The plugin makes no network calls and reads no credentials
+(`~/.claude/.credentials.json` is never opened). In `~/.claude.json`, only the
+`cachedUsageUtilization` key is read. The status line tap saves only the `rate_limits`
+field. The data stays in `~/.cache/herdr-claude-usage/`.
 
-## Limites
+## Limitations
 
-- Le clic sur le space est la sélection normale de Herdr : il affiche le pane du space
-  (Herdr ne permet pas à un plugin d'ouvrir un popup au clic dans la barre latérale).
-- Le space est un vrai workspace : il prend le numéro 1 dans la numérotation.
-- Les coûts sont des estimations ; les tarifs sont dans `claude_usage.py` et
-  surchargeables dans la config.
-- Une partie des appels internes de Claude Code n'est pas écrite dans les transcripts :
-  les totaux peuvent être légèrement inférieurs à ceux affichés par Claude Code.
+- Clicking the space is Herdr's normal selection: it shows the space's pane (Herdr does
+  not let a plugin open a popup on a sidebar click).
+- The space is a real workspace: it takes number 1 in the numbering.
+- Costs are estimates; prices are in `claude_usage.py` and can be overridden in the
+  config.
+- Some of Claude Code's internal calls are not written to the transcripts: totals may be
+  slightly lower than those shown by Claude Code.
 
-## Licence
+## License
 
-MIT — voir [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

@@ -25,6 +25,16 @@ import time
 from pathlib import Path
 
 
+def week_label() -> str:
+    """Traduction si i18n.py est à côté ; la status line ne doit jamais casser."""
+    try:
+        from i18n import t
+
+        return t("week_short")
+    except Exception:
+        return "7d"
+
+
 def cache_dir() -> Path:
     env = os.environ.get("CLAUDE_USAGE_CACHE_DIR")
     if env:
@@ -62,7 +72,7 @@ def main(argv):
     model = (data.get("model") or {}).get("display_name") if isinstance(data, dict) else None
     if model:
         parts.append(model)
-    for name, label in (("five_hour", "5h"), ("seven_day", "7j")):
+    for name, label in (("five_hour", "5h"), ("seven_day", week_label())):
         w = (rl or {}).get(name) or {}
         if w.get("used_percentage") is not None:
             parts.append(f"{label} {float(w['used_percentage']):.0f}%")

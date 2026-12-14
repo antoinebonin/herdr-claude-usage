@@ -2,6 +2,10 @@
 # (= ~/.config/herdr/plugins/config/claude-usage/config.toml)
 # Toutes les clés sont optionnelles ; les valeurs ci-dessous sont les défauts.
 
+# Langue de l'interface : "auto" (suit le système), "en", "fr" ou "es".
+# La variable d'environnement CLAUDE_USAGE_LANG est prioritaire.
+language = "auto"
+
 # Dossiers de transcripts Claude Code (vide = $CLAUDE_CONFIG_DIR/projects ou ~/.claude/projects)
 projects_dirs = []
 

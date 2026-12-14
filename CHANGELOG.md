@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- `INSTALL_AGENT.md` : installation guidée par un agent, qui pose les questions avant d'agir.
+- Interface en anglais, français et espagnol, selon la locale du système ou la préférence
+  de l'utilisateur (`language` dans la config, `CLAUDE_USAGE_LANG`). Sans langue reconnue,
+  l'interface est en anglais.
+
 ## 0.3.1
 
 - `install.sh` / `uninstall.sh` conservent les droits et les liens symboliques de

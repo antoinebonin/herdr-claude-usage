@@ -30,6 +30,9 @@ import tempfile
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from i18n import t  # noqa: E402
+
 try:
     import tomllib
 except ImportError:  # Python < 3.11
@@ -71,7 +74,7 @@ def write_with_backup(path: Path, text: str) -> None:
     target = path.resolve()
     mode = None
     if target.exists():
-        say(f"  sauvegarde : {backup(path)}")
+        say(t("backup", path=backup(path)))
         mode = stat.S_IMODE(target.stat().st_mode)
     else:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -111,7 +114,7 @@ def strip_blocks(text: str) -> str:
 
 def _parse(text: str) -> dict:
     if tomllib is None:
-        raise SystemExit("Python 3.11+ requis pour modifier config.toml (module tomllib).")
+        raise SystemExit(t("need_tomllib"))
     return tomllib.loads(text)
 
 
@@ -158,11 +161,10 @@ def merge(text: str, key: str | None, default_keys: dict[str, str]) -> tuple[str
     # 1. lignes de la barre latérale (Spaces)
     if isinstance(spaces, dict) and "rows" in spaces:
         if _uses_rows_tokens(spaces["rows"]):
-            msgs.append("barre latérale : lignes $cu_* déjà présentes, rien à faire")
+            msgs.append(t("rows_present"))
         else:
             conflicts.append(
-                "barre latérale : vous avez déjà personnalisé [ui.sidebar.spaces] rows.\n"
-                "  Ajoutez-y ces trois lignes à la main :\n"
+                t("rows_custom") + "\n"
                 '    [{ token = "$cu_limits", fg = "#D97757" }],\n'
                 '    [{ token = "$cu_today", dim = true }],\n'
                 '    [{ token = "$cu_top", dim = true }],')
@@ -176,14 +178,12 @@ def merge(text: str, key: str | None, default_keys: dict[str, str]) -> tuple[str
                 new = new[:pos] + "\n" + new[pos:]
                 pos += 1
             new = new[:pos] + _block(ROWS) + new[pos:]
-            msgs.append("barre latérale : lignes ajoutées dans votre [ui.sidebar.spaces]")
+            msgs.append(t("rows_added_existing"))
         elif spaces is not None or (isinstance(sidebar, dict) and "spaces" in sidebar):
-            conflicts.append(
-                "barre latérale : [ui.sidebar.spaces] est défini sous une forme que l'installateur "
-                "ne modifie pas (clés pointées / table en ligne).\n  Ajoutez à la main :\n  " + ROWS)
+            conflicts.append(t("rows_inline") + "\n  " + ROWS)
         else:
             new = new.rstrip("\n") + "\n\n" + _block("[ui.sidebar.spaces]\n" + ROWS)
-            msgs.append("barre latérale : [ui.sidebar.spaces] ajouté")
+            msgs.append(t("rows_added"))
 
     # 2. raccourci vers le tableau de bord
     if key:
@@ -195,18 +195,17 @@ def merge(text: str, key: str | None, default_keys: dict[str, str]) -> tuple[str
         builtin |= {v for a, v in default_keys.items() if a not in keys}
         taken = {c.get("key") for c in cmds if isinstance(c, dict)}
         if any(isinstance(c, dict) and c.get("command") == ACTION for c in cmds):
-            msgs.append("raccourci : déjà présent, rien à faire")
+            msgs.append(t("key_present"))
         elif key in taken or key in builtin:
-            conflicts.append(f"raccourci : « {key} » est déjà utilisé ; relancez avec --key <autre> "
-                             "ou --no-key.")
+            conflicts.append(t("key_taken", key=key))
         elif "command" in keys and not re.search(r"^\[\[keys\.command\]\]", new, flags=re.M):
-            conflicts.append("raccourci : keys.command est défini en ligne ; ajoutez à la main un "
-                             f'élément {{ key = "{key}", type = "plugin_action", command = "{ACTION}" }}')
+            conflicts.append(t("key_inline",
+                               item=f'{{ key = "{key}", type = "plugin_action", command = "{ACTION}" }}'))
         else:
             body = (f'[[keys.command]]\nkey = "{key}"\ntype = "plugin_action"\n'
                     f'command = "{ACTION}"\ndescription = "Claude usage"')
             new = new.rstrip("\n") + "\n\n" + _block(body)
-            msgs.append(f"raccourci : {key} → tableau de bord")
+            msgs.append(t("key_added", key=key))
 
     _parse(new)  # le résultat doit rester un TOML valide
     return new, msgs, conflicts
@@ -219,43 +218,42 @@ def cmd_merge(args) -> int:
         new, msgs, conflicts = merge(text, None if args.no_key else args.key,
                                      _default_keys(args.default_keys))
     except Exception as exc:  # TOML invalide, etc. : on ne touche à rien
-        say(f"  config.toml non modifié : {exc}")
+        say(t("config_unchanged_error", error=exc))
         return 2
     if new == text and not conflicts:
-        msgs = ["entrées claude-usage déjà en place, rien à faire"]
+        msgs = [t("entries_present")]
     for m in msgs:
         say("  " + m)
     for c in conflicts:
-        say("  ATTENTION " + c)
+        say(t("warning", message=c))
     if new != text:
         write_with_backup(path, new)
-        say(f"  {path} mis à jour")
+        say(t("updated_file", path=path))
     else:
-        say(f"  {path} inchangé")
+        say(t("unchanged_file", path=path))
     return 3 if conflicts else 0
 
 
 def cmd_unmerge(args) -> int:
     path = Path(args.config).expanduser()
     if not path.exists():
-        say(f"  {path} absent, rien à faire")
+        say(t("missing_file", path=path))
         return 0
     text = path.read_text()
     new = strip_blocks(text)
     try:
         _parse(new)
     except Exception as exc:
-        say(f"  config.toml non modifié : {exc}")
+        say(t("config_unchanged_error", error=exc))
         return 2
     if new != text:
         write_with_backup(path, new)
-        say(f"  blocs claude-usage retirés de {path}")
+        say(t("blocks_removed", path=path))
     else:
-        say("  aucun bloc balisé claude-usage dans config.toml")
+        say(t("no_blocks"))
     left = [t for t in TOKENS if t in new] + ([ACTION] if ACTION in new else [])
     if left:
-        say("  ATTENTION : références ajoutées à la main encore présentes (à retirer si besoin) : "
-            + ", ".join(left))
+        say(t("leftovers", names=", ".join(left)))
         return 3
     return 0
 
@@ -270,7 +268,7 @@ def _load_settings(path: Path) -> dict:
         return {}
     data = json.loads(path.read_text() or "{}")
     if not isinstance(data, dict):
-        raise ValueError("settings.json n'est pas un objet JSON")
+        raise ValueError(t("settings_not_object"))
     return data
 
 
@@ -283,32 +281,32 @@ def statusline_set(data: dict, tap: str) -> tuple[dict | None, str]:
     tap_cmd = f"python3 {shlex.quote(tap)}"
     sl = data.get("statusLine")
     if isinstance(sl, dict) and "statusline_tap.py" in str(sl.get("command", "")):
-        return None, "statusLine : tap déjà configuré, rien à faire"
+        return None, t("tap_present")
     new = dict(data)
     if sl is None:
         new["statusLine"] = {"type": "command", "command": tap_cmd}
-        return new, "statusLine : tap ajouté"
+        return new, t("tap_added")
     if isinstance(sl, dict) and sl.get("type") == "command" and sl.get("command"):
         sl2 = dict(sl)
         sl2["command"] = f"{tap_cmd} --chain {shlex.quote(sl['command'])}"
         new["statusLine"] = sl2
-        return new, "statusLine : tap ajouté devant votre status line existante (--chain)"
-    raise ValueError("statusLine existant d'un type non géré ; configurez le tap à la main")
+        return new, t("tap_chained")
+    raise ValueError(t("statusline_unsupported"))
 
 
 def statusline_unset(data: dict) -> tuple[dict | None, str]:
     sl = data.get("statusLine")
     if not (isinstance(sl, dict) and "statusline_tap.py" in str(sl.get("command", ""))):
-        return None, "statusLine : pas de tap claude-usage, rien à faire"
+        return None, t("tap_absent")
     parts = shlex.split(sl["command"])
     new = dict(data)
     if "--chain" in parts and parts.index("--chain") + 1 < len(parts):
         sl2 = dict(sl)
         sl2["command"] = parts[parts.index("--chain") + 1]
         new["statusLine"] = sl2
-        return new, "statusLine : status line d'origine restaurée"
+        return new, t("tap_restored")
     del new["statusLine"]
-    return new, "statusLine : tap retiré"
+    return new, t("tap_removed")
 
 
 def _statusline(args, fn) -> int:
@@ -317,12 +315,12 @@ def _statusline(args, fn) -> int:
         data = _load_settings(path)
         new, msg = fn(data)
     except (ValueError, OSError) as exc:
-        say(f"  settings.json non modifié : {exc}")
+        say(t("settings_unchanged_error", error=exc))
         return 2
     say("  " + msg)
     if new is not None:
         write_with_backup(path, _dump(new))
-        say(f"  {path} mis à jour")
+        say(t("updated_file", path=path))
     return 0
 
 

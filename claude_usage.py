@@ -36,6 +36,9 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import i18n
+from i18n import config_paths, t
+
 try:
     import tomllib
 except ImportError:  # Python < 3.11
@@ -83,6 +86,7 @@ LONG_PROMPT = {"claude-haiku-5-5": (100_000, _p(0.50, 2.50, 0.05))}
 FAST_MULTIPLIER = 2.0
 
 DEFAULT_CONFIG = {
+    "language": "auto",           # auto (système), en, fr, es
     "projects_dirs": [],          # vide = $CLAUDE_CONFIG_DIR/projects ou ~/.claude/projects
     "retention_days": 30,         # fenêtre max lue/gardée en cache
     "min_scan_interval_seconds": 15,
@@ -96,9 +100,6 @@ DEFAULT_CONFIG = {
     "stale_limits_minutes": 30,   # au-delà, la valeur est préfixée de "~"
     "pricing": {},                # surcharges : [pricing."claude-x"] input=.. output=..
 }
-
-WEEKDAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
-
 
 # --------------------------------------------------------------------------
 # Chemins et configuration
@@ -125,19 +126,6 @@ def cache_dir() -> Path:
     return d
 
 
-def config_paths() -> list[Path]:
-    paths = []
-    if os.environ.get("CLAUDE_USAGE_CONFIG"):
-        paths.append(Path(os.environ["CLAUDE_USAGE_CONFIG"]).expanduser())
-    if os.environ.get("HERDR_PLUGIN_CONFIG_DIR"):
-        paths.append(Path(os.environ["HERDR_PLUGIN_CONFIG_DIR"]) / "config.toml")
-    # Emplacement créé par `herdr plugin link` (= `herdr plugin config-dir claude-usage`),
-    # utilisé quand le script tourne hors plugin (segment de la barre d'onglets).
-    xdg = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
-    paths.append(xdg / "herdr" / "plugins" / "config" / PLUGIN_ID / "config.toml")
-    return paths
-
-
 def load_config() -> dict:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
     if tomllib is None:
@@ -148,7 +136,7 @@ def load_config() -> dict:
                 with open(p, "rb") as fh:
                     user = tomllib.load(fh)
             except Exception as exc:  # config invalide : on garde les défauts
-                print(f"claude-usage: config ignorée ({p}): {exc}", file=sys.stderr)
+                print("claude-usage: " + t("config_ignored", path=p, error=exc), file=sys.stderr)
                 break
             for k, v in user.items():
                 cfg[k] = v
@@ -593,23 +581,28 @@ def fcost(c: float) -> str:
 def fdur(seconds: float) -> str:
     m = int(max(0, seconds) // 60)
     if m >= 24 * 60:
-        return f"{m // 1440}j{(m % 1440) // 60:02d}h"
+        return t("duration_days", d=m // 1440, h=(m % 1440) // 60)
     return f"{m // 60}h{m % 60:02d}" if m >= 60 else f"{m}min"
 
 
 def fage(minutes: float | None) -> str:
     if minutes is None:
-        return "âge inconnu"
+        return t("age_unknown")
     if minutes < 1:
-        return "à l'instant"
-    return "il y a " + fdur(minutes * 60)
+        return t("age_now")
+    return t("age_ago", duration=fdur(minutes * 60))
+
+
+def fday(d: datetime) -> str:
+    """Jour abrégé et date courte, dans la langue courante."""
+    return f"{t('weekdays').split()[d.weekday()]} {d.strftime(t('date_format'))}"
 
 
 def fwhen(ts: float, now: float) -> str:
     d = datetime.fromtimestamp(ts)
     if d.date() == datetime.fromtimestamp(now).date():
         return d.strftime("%H:%M")
-    return f"{WEEKDAYS[d.weekday()]} {d.strftime('%d/%m %H:%M')}"
+    return f"{fday(d)} {d.strftime('%H:%M')}"
 
 
 def segment_text(cfg, agg) -> str:
@@ -622,7 +615,7 @@ def segment_text(cfg, agg) -> str:
     for item in items:
         if item == "limits":
             mark = "~" if lim.get("stale") else ""
-            for name, label in (("five_hour", "5h"), ("seven_day", "7j")):
+            for name, label in (("five_hour", "5h"), ("seven_day", t("week_short"))):
                 w = lim["windows"].get(name)
                 if w:
                     parts.append(f"{label} {mark}{w['pct']:.0f}%")
@@ -633,13 +626,13 @@ def segment_text(cfg, agg) -> str:
         elif item == "block":
             b = agg["block"]
             if b and b["requests"]:
-                s = f"bloc {ftok(b['total'])}"
+                s = f"{t('block_short')} {ftok(b['total'])}"
                 if show_cost:
                     s += f" {fcost(b['cost'])}"
                 parts.append(s + f" ({fdur(b['remaining_s'])})")
         elif item in ("today", "week"):
             p = agg["periods"]["today" if item == "today" else "7d"]
-            label = "auj." if item == "today" else "sem."
+            label = t("today_short" if item == "today" else "last7_short")
             s = f"{label} {ftok(p['total'])}"
             if show_cost:
                 s += f" {fcost(p['cost'])}"
@@ -673,61 +666,61 @@ def render_report(cfg, agg, color: bool, width: int = 100) -> str:
     now = agg["generated_at"]
     show_cost = cfg.get("show_cost", True)
     L = []
-    title = st.accent(st.bold("✻ Claude Code — consommation"))
-    stamp = st.dim(f"maj {datetime.fromtimestamp(now).strftime('%H:%M:%S')}")
+    title = st.accent(st.bold(t("report_title")))
+    stamp = st.dim(t("updated", time=datetime.fromtimestamp(now).strftime("%H:%M:%S")))
     L.append(f" {title}   {stamp}")
     L.append("")
 
     # Limites du plan
     lim = agg["limits"]
-    L.append(" " + st.bold("Limites du plan"))
+    L.append(" " + st.bold(t("plan_limits")))
     if lim["source"]:
         age = fage(lim.get("age_min"))
-        note = st("  (ancienne mesure)", "33") if lim.get("stale") else ""
-        L.append("   " + st.dim(f"source : {lim['source']}, mesure {age}") + note)
-    labels = {"five_hour": "Session 5h", "seven_day": "Hebdo 7j",
-              "seven_day_opus": "Hebdo Opus", "seven_day_sonnet": "Hebdo Sonnet"}
+        note = st(t("old_measure"), "33") if lim.get("stale") else ""
+        L.append("   " + st.dim(t("source", source=lim["source"], age=age)) + note)
+    labels = {name: t("limit_" + name)
+              for name in ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet")}
+    label_w = max(13, *(len(x) + 1 for x in labels.values()))
     if lim["windows"]:
         for name, w in lim["windows"].items():
             reset = ""
             if w.get("resets_at"):
-                reset = f"reset {fwhen(w['resets_at'], now)} (dans {fdur(w['resets_at'] - now)})"
-            L.append(f"   {labels.get(name, name):<13}{_bar(w['pct'], 24, st)} {w['pct']:5.1f}%   {st.dim(reset)}")
+                reset = t("reset_in", when=fwhen(w["resets_at"], now), duration=fdur(w["resets_at"] - now))
+            L.append(f"   {labels.get(name, name):<{label_w}}{_bar(w['pct'], 24, st)} {w['pct']:5.1f}%   {st.dim(reset)}")
     else:
         if lim["expired"]:
-            L.append("   " + st("Dernière mesure expirée (fenêtre réinitialisée depuis) : valeur actuelle inconnue.", "33"))
+            L.append("   " + st(t("expired"), "33"))
         else:
-            L.append("   " + st("Aucune mesure locale disponible.", "33"))
-        L.append("   " + st.dim("Pour l'actualiser : /usage dans Claude Code, ou activer statusline_tap.py (voir README)."))
+            L.append("   " + st(t("no_measure"), "33"))
+        L.append("   " + st.dim(t("refresh_hint")))
     L.append("")
 
     # Bloc 5 h
     b = agg["block"]
     if b and b["requests"]:
-        kind = "fenêtre 5h du plan" if not b["estimated"] else "bloc 5h estimé"
-        head = (f" {st.bold('Bloc en cours')} {st.dim('(' + kind + ')')}  "
-                f"{fwhen(b['start'], now)} → {fwhen(b['end'], now)}, reste {fdur(b['remaining_s'])}")
+        kind = t("block_estimated" if b["estimated"] else "block_plan")
+        head = (f" {st.bold(t('current_block'))} {st.dim('(' + kind + ')')}  "
+                f"{fwhen(b['start'], now)} → {fwhen(b['end'], now)}, {t('remaining', duration=fdur(b['remaining_s']))}")
         L.append(head)
-        line = f"   {ftok(b['total'])} tokens · {b['requests']} requêtes · sortie {ftok(b['output'])}"
+        line = "   " + t("block_totals", tokens=ftok(b["total"]), requests=b["requests"], output=ftok(b["output"]))
         if show_cost:
-            line += f" · {fcost(b['cost'])} · rythme {fcost(b['cost_per_hour'])}/h"
+            line += t("block_cost", cost=fcost(b["cost"]), rate=fcost(b["cost_per_hour"]))
         L.append(line)
     else:
-        L.append(" " + st.bold("Bloc en cours") + st.dim("  aucune activité dans les 5 dernières heures"))
+        L.append(" " + st.bold(t("current_block")) + st.dim(t("block_idle")))
     L.append("")
 
     # Tableau des périodes
     # Colonnes réduites si la fenêtre est étroite.
     compact = width < 100
     lw = 22 if not compact else 18
-    cols = [("Requêtes", "requests"), ("Entrée", "input"), ("Sortie", "output"),
-            ("Écr. cache", "cache_write"), ("Lu cache", "cache_read"), ("Total", "total")]
+    cols = [(t("col_" + k), k) for k in ("requests", "input", "output", "cache_write", "cache_read", "total")]
     if compact:
         cols = [c for c in cols if c[1] not in ("input", "cache_write")]
     if show_cost:
-        cols.append(("Coût*", "cost"))
+        cols.append((t("col_cost"), "cost"))
     cw = 11 if not compact else 10
-    L.append(st.bold(f" {'Période':<{lw}}" + "".join(f"{c[0]:>{cw}}" for c in cols)))
+    L.append(st.bold(f" {t('period'):<{lw}}" + "".join(f"{c[0]:>{cw}}" for c in cols)))
 
     def row(label, p):
         vals = []
@@ -737,39 +730,38 @@ def render_report(cfg, agg, color: bool, width: int = 100) -> str:
             label = "…" + label[-(lw - 2):]
         return f" {label:<{lw}}" + "".join(f"{v:>{cw}}" for v in vals)
 
-    for key, label in (("today", "Aujourd'hui"), ("7d", "7 jours"), ("30d", "30 jours")):
+    for key, label in (("today", t("today")), ("7d", t("days7")), ("30d", t("days30"))):
         L.append(row(label, agg["periods"][key]))
     L.append("")
 
-    L.append(st.bold(" Par modèle (7 jours)"))
+    L.append(st.bold(t("by_model")))
     for model, p in agg["by_model"].items():
         L.append(row(model.replace("claude-", ""), p))
     L.append("")
 
     # Par jour : histogramme
-    L.append(st.bold(" Par jour (7 jours)"))
+    L.append(st.bold(t("by_day")))
     metric = "cost" if show_cost else "total"
     mx = max([d[metric] for d in agg["by_day"].values()] + [1e-9])
     for day, p in agg["by_day"].items():
         d = datetime.fromisoformat(day)
-        lab = f"{WEEKDAYS[d.weekday()]} {d.strftime('%d/%m')}"
+        lab = fday(d)
         n = int(round(p[metric] / mx * 30))
         val = fcost(p["cost"]) if show_cost else ftok(p["total"])
         L.append(f"   {lab:<10} {st.accent('▇' * n)}{' ' * (30 - n)} {val:>9}  {st.dim(ftok(p['total']) + ' tok')}")
     L.append("")
 
-    L.append(st.bold(" Par dépôt (7 jours, top 6, par tokens)"))
+    L.append(st.bold(t("by_repo")))
     for r in agg["by_repo"]["7d"][:6]:
-        L.append(row(r["label"] if r["git"] else r["label"] + " (hors git)", r))
+        L.append(row(r["label"] if r["git"] else f"{r['label']} {t('non_git')}", r))
     L.append("")
 
     unpriced = agg["periods"]["30d"]["unpriced"]
     if show_cost:
-        L.append(st.dim(" * Coût estimé au tarif public de l'API (équivalent API), pas la facture d'un abonnement."))
+        L.append(st.dim(t("cost_note")))
         if unpriced:
-            L.append(st.dim(f"   {unpriced} requêtes sur 30 j avec un modèle sans tarif connu (non comptées)."))
-    L.append(st.dim(f" Tokens dédupliqués par message ; {agg['entries_cached']} requêtes en cache, "
-                    f"{agg['files_tracked']} transcripts suivis."))
+            L.append(st.dim(t("unpriced", count=unpriced)))
+    L.append(st.dim(t("cache_stats", entries=agg["entries_cached"], files=agg["files_tracked"])))
     return "\n".join(L)
 
 
@@ -872,7 +864,7 @@ def cmd_dashboard(cfg):
         print(render_report(cfg, aggregate(cfg), color=False))
         return 0
     return run_live(cfg, lambda c, a, color, width, height: render_report(c, a, color, width),
-                    footer_text=" r : rafraîchir   q / Échap : fermer")
+                    footer_text=t("footer_dashboard"))
 
 
 # --------------------------------------------------------------------------
@@ -909,20 +901,20 @@ def glance_tokens(cfg, agg) -> dict:
     show_cost = cfg.get("show_cost", True)
     mark = "~" if lim.get("stale") else ""
     parts = [f"{lab} {mark}{lim['windows'][n]['pct']:.0f}%"
-             for n, lab in (("five_hour", "5h"), ("seven_day", "7j")) if n in lim["windows"]]
+             for n, lab in (("five_hour", "5h"), ("seven_day", t("week_short"))) if n in lim["windows"]]
     b = agg["block"]
     if parts:
         limits = " · ".join(parts)
     elif b and b["requests"]:
-        limits = f"bloc {ftok(b['total'])} ↻{fdur(b['remaining_s'])}"
+        limits = f"{t('block_short')} {ftok(b['total'])} ↻{fdur(b['remaining_s'])}"
     else:
         limits = None
-    t = agg["periods"]["today"]
-    today = f"auj. {ftok(t['total'])}" + (f" · {fcost(t['cost'])}" if show_cost else "")
+    day = agg["periods"]["today"]
+    today = f"{t('today_short')} {ftok(day['total'])}" + (f" · {fcost(day['cost'])}" if show_cost else "")
     top = None
     rows = agg["by_repo"]["today"]
-    if rows and t["total"]:
-        top = f"▸ {rows[0]['label']} {rows[0]['total'] / t['total'] * 100:.0f}%"
+    if rows and day["total"]:
+        top = f"▸ {rows[0]['label']} {rows[0]['total'] / day['total'] * 100:.0f}%"
     return {"cu_limits": limits, "cu_today": today, "cu_top": top, "cu_alive": "1"}
 
 
@@ -950,23 +942,23 @@ def render_repos(cfg, agg, color: bool, width: int = 100, height: int = 40) -> s
     now = agg["generated_at"]
     show_cost = cfg.get("show_cost", True)
     L = []
-    L.append(f" {st.accent(st.bold('✻ Claude Code — tokens par dépôt'))}   "
-             f"{st.dim('maj ' + datetime.fromtimestamp(now).strftime('%H:%M:%S'))}")
+    L.append(f" {st.accent(st.bold(t('repos_title')))}   "
+             f"{st.dim(t('updated', time=datetime.fromtimestamp(now).strftime('%H:%M:%S')))}")
     g = glance_tokens(cfg, agg)
     summary = [x for x in (g["cu_limits"], g["cu_today"]) if x]
     lim = agg["limits"]
     w5 = lim["windows"].get("five_hour")
     if w5 and w5.get("resets_at"):
-        summary.append(f"reset 5h {fwhen(w5['resets_at'], now)}")
+        summary.append(t("reset_5h", when=fwhen(w5["resets_at"], now)))
     if not lim["windows"]:
-        summary.append(st.dim("limites du plan inconnues"))
+        summary.append(st.dim(t("limits_unknown")))
     L.append(" " + "  │  ".join(summary))
     L.append("")
 
-    cols = [("Req.", "requests"), ("Entrée", "input"), ("Sortie", "output"),
-            ("Cache écr", "cache_write"), ("Cache lu", "cache_read"), ("Total", "total")]
+    cols = [(t("col_req" if k == "requests" else "col_" + k), k)
+            for k in ("requests", "input", "output", "cache_write", "cache_read", "total")]
     if show_cost:
-        cols.append(("Coût*", "cost"))
+        cols.append((t("col_cost"), "cost"))
     cw = 11 if width >= 100 else 10
     # Colonnes retirées une à une si la largeur manque (le total et le coût restent).
     for drop in ("input", "cache_write", "requests", "cache_read", "output"):
@@ -984,14 +976,14 @@ def render_repos(cfg, agg, color: bool, width: int = 100, height: int = 40) -> s
         txt = f" {label:<{lw}}" + "".join(f"{fmt(k, p[k]):>{cw}}" for _n, k in cols)
         return st.bold(txt) if bold else txt
 
-    sections = [("today", "Aujourd'hui"), ("7d", "7 jours"), ("30d", "30 jours")]
+    sections = [("today", t("today")), ("7d", t("days7")), ("30d", t("days30"))]
     fixed = len(L) + len(sections) * 4 + 2  # titres, en-têtes, totaux, blancs, note
     per = max(2, (height - fixed) // len(sections))
     for key, title in sections:
         rows = agg["by_repo"][key]
         tot = agg["periods"][key]
-        L.append(" " + st.accent(st.bold(title)) + st.dim(f"  {len(rows)} dépôt(s)"))
-        L.append(st.dim(f" {'Dépôt':<{lw}}" + "".join(f"{n:>{cw}}" for n, _k in cols)))
+        L.append(" " + st.accent(st.bold(title)) + st.dim(t("repo_count", count=len(rows))))
+        L.append(st.dim(f" {t('repository'):<{lw}}" + "".join(f"{n:>{cw}}" for n, _k in cols)))
         shown = rows if len(rows) <= per else rows[: per - 1]
         for r in shown:
             label = r["label"] + ("" if r["git"] else " ·")
@@ -1001,14 +993,14 @@ def render_repos(cfg, agg, color: bool, width: int = 100, height: int = 40) -> s
             for r in rows[len(shown):]:
                 for k in rest:
                     rest[k] += r[k]
-            L.append(st.dim(line(f"… {len(rows) - len(shown)} autres", rest)))
+            L.append(st.dim(line(t("others", count=len(rows) - len(shown)), rest)))
         if not rows:
-            L.append(st.dim("   aucune activité"))
+            L.append(st.dim(t("no_activity")))
         L.append(line("Total", tot, bold=True))
         L.append("")
-    note = " · = dossier hors dépôt git.  Tri par tokens."
+    note = t("repos_note")
     if show_cost:
-        note += "  * coût estimé au tarif API public."
+        note += t("repos_note_cost")
     L.append(st.dim(note))
     return "\n".join(L)
 
@@ -1022,7 +1014,7 @@ def cmd_space(cfg):
         print(render_repos(cfg, agg, color=False))
         return 0
     return run_live(cfg, render_repos, on_tick=tick, allow_quit=False,
-                    footer_text=" r : rafraîchir   (fermer le space : fermer le workspace)")
+                    footer_text=t("footer_space"))
 
 
 def _space_panes(ws_id: str) -> tuple[list[str], list[str]]:
@@ -1075,12 +1067,11 @@ def remove_space(cfg) -> None:
         panes, ours = _space_panes(ws_id)
         if ours and len(ours) == len(panes):
             herdr_call("workspace.close", {"workspace_id": ws_id})
-            print(f"  space {ws_id} fermé")
+            print(t("space_closed", id=ws_id))
             continue
         for pane_id in ours:
             herdr_call("pane.close", {"pane_id": pane_id})
-        print(f"  space {ws_id} conservé : il contient des panes que le plugin ne reconnaît pas "
-              "(à fermer à la main si besoin)")
+        print(t("space_kept", id=ws_id))
 
 
 def cmd_open_dashboard(_cfg):
@@ -1092,6 +1083,7 @@ def cmd_open_dashboard(_cfg):
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "report"
     cfg = load_config()
+    i18n.use(cfg.get("language"))
     if cmd == "segment":
         return cmd_segment(cfg)
     if cmd == "dashboard":
@@ -1107,8 +1099,8 @@ def main(argv):
     if cmd == "refresh":
         t0 = time.time()
         cache = scan(cfg, force=True)
-        print(f"{len(cache['entries'])} requêtes, {len(cache['files'])} transcripts, "
-              f"{(time.time() - t0) * 1000:.0f} ms")
+        print(t("refreshed", entries=len(cache["entries"]), files=len(cache["files"]),
+                ms=(time.time() - t0) * 1000))
         return 0
     if cmd == "open-dashboard":
         return cmd_open_dashboard(cfg)
@@ -1126,7 +1118,7 @@ def main(argv):
     if cmd in ("ensure-space", "focus-space"):
         print(ensure_space(cfg, focus=(cmd == "focus-space")))
         return 0
-    print(__doc__)
+    print(t("usage"))
     return 2
 
 

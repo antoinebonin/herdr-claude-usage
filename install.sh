@@ -26,6 +26,12 @@ GITHUB=""
 KEY="prefix+u"
 STATUSLINE=ask
 
+step() { printf '\n==> %s\n' "$1"; }
+# Message traduit : msg CLÉ [nom=valeur ...] (voir i18n.py)
+msg() { python3 "$DIR/i18n.py" "$@"; }
+die() { msg error "message=$1" >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "python3 not found" >&2; exit 1; }
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --github)
@@ -33,26 +39,22 @@ while [ $# -gt 0 ]; do
         ""|-*) GITHUB=$DEFAULT_REPO; shift ;;
         *) GITHUB=$2; shift 2 ;;
       esac ;;
-    --key) KEY=${2:?--key attend un raccourci}; shift 2 ;;
+    --key) [ -n "${2:-}" ] || { msg key_expected >&2; exit 2; }; KEY=$2; shift 2 ;;
     --no-key) KEY=""; shift ;;
     --statusline) STATUSLINE=yes; shift ;;
     --no-statusline) STATUSLINE=no; shift ;;
-    -h|--help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; exit 0 ;;
-    *) echo "Option inconnue : $1 (voir --help)" >&2; exit 2 ;;
+    -h|--help) msg install_help; exit 0 ;;
+    *) msg unknown_option "option=$1" >&2; exit 2 ;;
   esac
 done
 
-step() { printf '\n==> %s\n' "$1"; }
-die() { printf 'Erreur : %s\n' "$1" >&2; exit 1; }
-
 # --- 1. Prérequis --------------------------------------------------------
-step "Prérequis"
-command -v python3 >/dev/null 2>&1 || die "python3 introuvable"
+step "$(msg step_prerequisites)"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
-  || die "Python 3.11 ou plus récent requis (trouvé : $(python3 -V 2>&1))"
-command -v "$HERDR" >/dev/null 2>&1 || die "herdr introuvable (https://herdr.dev)"
+  || die "$(msg python_too_old "found=$(python3 -V 2>&1)")"
+command -v "$HERDR" >/dev/null 2>&1 || die "$(msg herdr_missing)"
 HV=$("$HERDR" --version 2>/dev/null | awk '{print $2}')
-python3 - "$HV" "$MIN_HERDR" <<'EOF' || die "herdr $MIN_HERDR ou plus récent requis (trouvé : ${HV:-?})"
+python3 - "$HV" "$MIN_HERDR" <<'EOF' || die "$(msg herdr_too_old "wanted=$MIN_HERDR" "found=${HV:-?}")"
 import sys
 v = lambda s: tuple(int(x) for x in s.split("-")[0].split("."))
 sys.exit(0 if sys.argv[1] and v(sys.argv[1]) >= v(sys.argv[2]) else 1)
@@ -72,8 +74,8 @@ for p in plugins:
 ' || true)
 
 if [ -n "$GITHUB" ]; then
-  step "Installation gérée par Herdr depuis GitHub ($GITHUB)"
-  [ "$SOURCE" = "local" ] && "$HERDR" plugin unlink claude-usage >/dev/null && echo "  ancien lien local retiré"
+  step "$(msg step_github "repo=$GITHUB")"
+  [ "$SOURCE" = "local" ] && "$HERDR" plugin unlink claude-usage >/dev/null && msg old_link_removed
   if [ "$SOURCE" = "github" ]; then
     "$HERDR" plugin update claude-usage --yes
   else
@@ -81,23 +83,23 @@ if [ -n "$GITHUB" ]; then
   fi
   # Copie stable du tap : le dossier géré par Herdr change à chaque mise à jour.
   mkdir -p "$DATA"
-  cp "$DIR/statusline_tap.py" "$DATA/statusline_tap.py"
+  cp "$DIR/statusline_tap.py" "$DIR/i18n.py" "$DATA/"
   TAP="$DATA/statusline_tap.py"
 elif [ "$SOURCE" = "github" ]; then
-  step "Plugin déjà installé depuis GitHub : on ne le remplace pas par ce dossier"
-  echo "  (mise à jour : herdr plugin update claude-usage)"
+  step "$(msg step_keep_github)"
+  msg update_hint
   mkdir -p "$DATA"
-  cp "$DIR/statusline_tap.py" "$DATA/statusline_tap.py"
+  cp "$DIR/statusline_tap.py" "$DIR/i18n.py" "$DATA/"
   TAP="$DATA/statusline_tap.py"
 else
-  step "Lien du plugin ($DIR)"
+  step "$(msg step_link "dir=$DIR")"
   "$HERDR" plugin link "$DIR" >/dev/null
-  echo "  claude-usage lié"
+  msg linked
   TAP="$DIR/statusline_tap.py"
 fi
 
 # --- 3. config.toml de Herdr --------------------------------------------
-step "Configuration Herdr ($CONFIG)"
+step "$(msg step_config "path=$CONFIG")"
 DEFAULTS=$(mktemp)
 trap 'rm -f "$DEFAULTS"' EXIT
 "$HERDR" --default-config >"$DEFAULTS" 2>/dev/null || true
@@ -109,60 +111,60 @@ else
 fi
 RC=$?
 set -e
-[ $RC -eq 2 ] && die "config.toml n'a pas pu être fusionné (voir ci-dessus)"
+[ $RC -eq 2 ] && die "$(msg merge_failed)"
 
 # --- 4. Rechargement + space --------------------------------------------
-step "Rechargement"
+step "$(msg step_reload)"
 if "$HERDR" status server 2>/dev/null | grep -q '^status: running'; then
   "$HERDR" server reload-config | python3 -c '
 import json, sys
 r = json.load(sys.stdin).get("result", {})
-print("  config rechargée :", r.get("status"))
+print(sys.argv[1] + ":", r.get("status"))
 for d in r.get("diagnostics") or []:
-    print("  diagnostic :", d)
-'
-  python3 "$DIR/claude_usage.py" ensure-space >/dev/null && echo "  space « ✻ Claude » prêt (en tête de la barre latérale)"
+    print(sys.argv[2], d)
+' "$(msg reloaded)" "$(msg diagnostic)"
+  python3 "$DIR/claude_usage.py" ensure-space >/dev/null && msg space_ready
 else
-  echo "  serveur Herdr arrêté : tout sera pris en compte au prochain lancement de herdr"
+  msg server_stopped
 fi
 
 # --- 5. Status line Claude Code (optionnel) -----------------------------
-step "Status line Claude Code (limites 5h / 7j à jour)"
+step "$(msg step_statusline)"
 STATE=$(python3 "$HELPER" statusline-status --settings "$SETTINGS" 2>/dev/null || echo error)
 if [ "$STATE" = "tap" ]; then
-  echo "  déjà configurée"
+  msg already_set
 elif [ "$STATE" = "error" ]; then
-  echo "  $SETTINGS illisible : ignoré"
+  msg unreadable "path=$SETTINGS"
 else
   if [ "$STATUSLINE" = ask ]; then
     STATUSLINE=no
     if [ -t 0 ] && [ -t 1 ]; then
       if [ "$STATE" = "other" ]; then
-        printf '  Brancher le tap devant votre status line actuelle (elle reste affichée) ? [o/N] '
+        printf '%s ' "$(msg ask_chain)"
       else
-        printf '  Ajouter le tap comme status line de Claude Code (%s) ? [o/N] ' "$SETTINGS"
+        printf '%s ' "$(msg ask_add "path=$SETTINGS")"
       fi
       read -r ANSWER || ANSWER=""
-      case "$ANSWER" in o|O|oui|y|Y|yes) STATUSLINE=yes ;; esac
+      case "$ANSWER" in o|O|oui|y|Y|yes|s|S|si|sí) STATUSLINE=yes ;; esac
     else
-      echo "  non interactif : ignoré (relancez avec --statusline pour l'activer)"
+      msg not_interactive
     fi
   fi
   if [ "$STATUSLINE" = yes ]; then
     python3 "$HELPER" statusline-set --settings "$SETTINGS" --tap "$TAP" || true
   else
-    echo "  non configurée"
+    msg not_set
   fi
 fi
 
 if [ $RC -eq 3 ]; then
-  printf '\nInstallation terminée, avec une action manuelle à faire (voir ATTENTION ci-dessus).\n'
+  printf '\n%s\n' "$(msg done_with_action)"
 else
-  printf '\nInstallation terminée.\n'
+  printf '\n%s\n' "$(msg done)"
 fi
 if [ -n "$KEY" ] && [ $RC -eq 0 ]; then
-  echo "Tableau de bord : $KEY ; tokens par dépôt : cliquez sur le space « ✻ Claude »."
+  msg hint_key "key=$KEY"
 else
-  echo "Tableau de bord : herdr plugin action invoke claude-usage.dashboard ; tokens par dépôt : space « ✻ Claude »."
+  msg hint_no_key
 fi
 exit 0

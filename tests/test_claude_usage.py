@@ -32,12 +32,14 @@ class ClaudeUsageTest(unittest.TestCase):
         self.home.mkdir()
         self.env = dict(os.environ)
         os.environ.update({"HOME": str(self.home), "XDG_CACHE_HOME": str(self.home / ".cache"),
-                           "XDG_CONFIG_HOME": str(self.home / ".config")})
+                           "XDG_CONFIG_HOME": str(self.home / ".config"), "CLAUDE_USAGE_LANG": "fr"})
         for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_USAGE_CACHE_DIR", "CLAUDE_USAGE_CONFIG",
                   "HERDR_PLUGIN_CONFIG_DIR"):
             os.environ.pop(k, None)
         sys.path.insert(0, str(ROOT))
         import claude_usage
+        import i18n
+        i18n.use()
         self.cu = importlib.reload(claude_usage)
         self.cfg = dict(self.cu.DEFAULT_CONFIG, min_scan_interval_seconds=0)
         self.proj = self.home / ".claude" / "projects" / "-demo"
