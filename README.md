@@ -81,6 +81,38 @@ The dashboard (`prefix+u`) adds the limit bars with their reset time, the curren
 block (tokens, cost, $/h rate), a breakdown by model and a per-day histogram. `r`
 refreshes, `q` or `Esc` closes.
 
+## Alerts
+
+When a plan limit (5-hour session, week) crosses a threshold, the plugin sends a Herdr
+notification and adds `⚠` next to the percentage in the sidebar. Set your own thresholds
+in the [configuration](#configuration):
+
+```toml
+alerts = [80, 95]     # for every limit (default); [] turns alerts off
+alert_sound = true
+```
+
+or one limit at a time (a table goes at the end of the file, after the plain keys):
+
+```toml
+[alerts]
+five_hour = [90]
+seven_day = [70, 90]
+seven_day_opus = []   # no alert for this one
+```
+
+Herdr notifications are **off by default**. Turn them on in Herdr's `config.toml`, then
+check with `python3 claude_usage.py test-alert`:
+
+```toml
+[ui.toast]
+delivery = "herdr"    # or "terminal", "system"
+```
+
+Each threshold is reported once per limit window. Alerts are sent by the "✻ Claude"
+space, so it has to be open, and they rely on the limit readings described in
+[How it works](#how-it-works): with the status line tap they are up to date.
+
 ## Language
 
 The interface (space, sidebar, dashboard, status line, installer) is available in
@@ -178,6 +210,7 @@ python3 claude_usage.py repos         # per-repository view, rendered once
 python3 claude_usage.py report        # dashboard, rendered once
 python3 claude_usage.py json          # raw aggregates
 python3 claude_usage.py ensure-space  # recreate / repair the space
+python3 claude_usage.py test-alert    # try a notification
 herdr plugin action list --plugin claude-usage
 herdr plugin log list --plugin claude-usage
 ```

@@ -14,6 +14,7 @@ Sous-commandes :
   ensure-space    crée / répare le space et le place en tête (startup hook)
   focus-space     idem, puis affiche le space
   remove-space    ferme le space (utilisé par uninstall.sh)
+  test-alert      envoie une notification d'essai à Herdr
 
 Sources (lecture seule) :
   - ~/.claude/projects/**/*.jsonl : message.usage des réponses assistant,
@@ -36,6 +37,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import alerts
 import i18n
 from i18n import config_paths, t
 
@@ -98,6 +100,8 @@ DEFAULT_CONFIG = {
     "segment_separator": " · ",
     "show_cost": True,
     "stale_limits_minutes": 30,   # au-delà, la valeur est préfixée de "~"
+    "alerts": [80, 95],           # % des limites qui déclenchent une alerte ; [] = aucune
+    "alert_sound": True,
     "pricing": {},                # surcharges : [pricing."claude-x"] input=.. output=..
 }
 
@@ -141,6 +145,9 @@ def load_config() -> dict:
             for k, v in user.items():
                 cfg[k] = v
             break
+    cfg["alerts"], invalid = alerts.thresholds(cfg["alerts"])
+    for entry in invalid:
+        print("claude-usage: " + t("alert_invalid", value=entry), file=sys.stderr)
     return cfg
 
 
@@ -609,6 +616,12 @@ def fwhen(ts: float, now: float) -> str:
     return f"{fday(d)} {d.strftime('%H:%M')}"
 
 
+def alert_mark(cfg, name: str, pct: float) -> str:
+    """Repère visible même quand les notifications Herdr sont désactivées."""
+    levels = alerts.thresholds(cfg["alerts"])[0]
+    return " ⚠" if alerts.reached(pct, levels.get(name, [])) is not None else ""
+
+
 def segment_text(cfg, agg) -> str:
     show_cost = cfg.get("show_cost", True)
     lim = agg["limits"]
@@ -622,7 +635,7 @@ def segment_text(cfg, agg) -> str:
             for name, label in (("five_hour", "5h"), ("seven_day", t("week_short"))):
                 w = lim["windows"].get(name)
                 if w:
-                    parts.append(f"{label} {mark}{w['pct']:.0f}%")
+                    parts.append(f"{label} {mark}{w['pct']:.0f}%{alert_mark(cfg, name, w['pct'])}")
         elif item == "reset":
             w = lim["windows"].get("five_hour")
             if w and w.get("resets_at"):
@@ -904,7 +917,7 @@ def glance_tokens(cfg, agg) -> dict:
     lim = agg["limits"]
     show_cost = cfg.get("show_cost", True)
     mark = "~" if lim.get("stale") else ""
-    parts = [f"{lab} {mark}{lim['windows'][n]['pct']:.0f}%"
+    parts = [f"{lab} {mark}{lim['windows'][n]['pct']:.0f}%{alert_mark(cfg, n, lim['windows'][n]['pct'])}"
              for n, lab in (("five_hour", "5h"), ("seven_day", t("week_short"))) if n in lim["windows"]]
     b = agg["block"]
     if parts:
@@ -920,6 +933,46 @@ def glance_tokens(cfg, agg) -> dict:
     if rows and day["total"]:
         top = f"▸ {rows[0]['label']} {rows[0]['total'] / day['total'] * 100:.0f}%"
     return {"cu_limits": limits, "cu_today": today, "cu_top": top, "cu_alive": "1"}
+
+
+def notify(cfg, title: str, body: str) -> dict:
+    """Notification Herdr ; renvoie {"shown": bool, "reason": str}."""
+    return herdr_call("notification.show", {"title": title, "body": body,
+                                            "sound": "request" if cfg.get("alert_sound", True) else "none"})
+
+
+def send_alerts(cfg, agg) -> None:
+    """Signale les seuils franchis. Une alerte que Herdr n'a pas affichée
+    (notifications désactivées, pas de client…) est retentée au passage suivant."""
+    path = cache_dir() / "alerts.json"
+    state = alerts.load_state(path)
+    before = json.dumps(state, sort_keys=True)
+    now = agg["generated_at"]
+    levels = alerts.thresholds(cfg["alerts"])[0]
+    for name, level, w in alerts.due(agg["limits"]["windows"], levels, state, now):
+        body = t("alert_body", threshold=f"{level:g}")
+        if w.get("resets_at"):
+            body += " · " + t("reset_in", when=fwhen(w["resets_at"], now), duration=fdur(w["resets_at"] - now))
+        title = t("alert_title", label=t("limit_" + name), pct=f"{w['pct']:.0f}")
+        if notify(cfg, title, body).get("shown"):
+            state[name] = {"level": level, "resets_at": w.get("resets_at")}
+    if json.dumps(state, sort_keys=True) != before:
+        alerts.save_state(path, state)
+
+
+def cmd_test_alert(cfg):
+    try:
+        res = notify(cfg, t("alert_test_title"), t("alert_test_body"))
+    except (OSError, RuntimeError, ValueError) as exc:
+        print("claude-usage: " + str(exc), file=sys.stderr)
+        return 1
+    if res.get("shown"):
+        print(t("alert_shown"))
+        return 0
+    print(t("alert_not_shown", reason=res.get("reason", "?")))
+    if res.get("reason") == "disabled":
+        print(t("alert_enable_hint"))
+    return 1
 
 
 def _space_reporter(cfg):
@@ -1011,7 +1064,15 @@ def render_repos(cfg, agg, color: bool, width: int = 100, height: int = 40) -> s
 
 def cmd_space(cfg):
     """Pane permanent du space : vue par dépôt + jetons pour la barre latérale."""
-    tick = _space_reporter(cfg)
+    report = _space_reporter(cfg)
+
+    def tick(agg):
+        try:
+            send_alerts(cfg, agg)
+        except Exception as exc:  # une alerte en échec ne bloque pas la barre latérale
+            print(f"claude-usage: {exc}", file=sys.stderr)
+        report(agg)
+
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         agg = aggregate(cfg)
         tick(agg)
@@ -1116,6 +1177,8 @@ def main(argv):
         print(render_repos(cfg, aggregate(cfg, scan(cfg, force=True)), color=sys.stdout.isatty(),
                            width=size.columns, height=max(size.lines, 60)))
         return 0
+    if cmd == "test-alert":
+        return cmd_test_alert(cfg)
     if cmd == "remove-space":
         remove_space(cfg)
         return 0

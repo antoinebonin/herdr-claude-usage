@@ -38,6 +38,17 @@ show_cost = true
 # Au-delà de cet âge, un % de limite est préfixé de "~" (mesure ancienne).
 stale_limits_minutes = 30
 
+# Alertes sur les limites du plan : pourcentages qui déclenchent une notification Herdr
+# et un repère ⚠ dans la barre latérale. [] désactive.
+alerts = [80, 95]
+# Ou fenêtre par fenêtre (les fenêtres non citées gardent [80, 95]) ; une table doit
+# être placée après toutes les clés simples, en fin de fichier :
+# [alerts]
+# five_hour = [90]
+# seven_day = [70, 90]
+# seven_day_opus = []
+alert_sound = true
+
 # Surcharge de tarifs (USD par million de tokens), par id de modèle :
 # [pricing."claude-opus-5-5"]
 # input = 4.0

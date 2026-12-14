@@ -52,6 +52,7 @@ Pose-les en une ou deux fois. La première option de chaque ligne est le choix p
 | 5 | Brancher le tap de status line de Claude Code ? | Oui : limites 5 h / 7 j à jour à chaque réponse, modifie `settings.json` (sauvegardé, la status line actuelle reste affichée). Non : limites rafraîchies seulement par `/usage` |
 | 6 | Afficher le coût estimé ? | Oui, non. C'est un équivalent au tarif de l'API, pas la facture d'un abonnement |
 | 7 | Position du space « ✻ Claude » ? | En tête de la barre latérale (`top`), ou laissé là où la personne le place (`keep`) |
+| 8 | À partir de quels pourcentages des limites être alerté ? | `80` et `95`, d'autres seuils (par limite si souhaité), ou aucune alerte |
 
 Avant de lancer quoi que ce soit, récapitule ce qui sera créé ou modifié et demande
 confirmation : le clone, le plugin Herdr, `~/.config/herdr/config.toml` (lignes de la
@@ -72,7 +73,7 @@ locales ou si la commande échoue, demande quoi faire ; n'écrase rien.
 
 ### Écrire les préférences (avant le script)
 
-Seulement si une réponse diffère du défaut (questions 1, 6, 7). Fichier :
+Seulement si une réponse diffère du défaut (questions 1, 6, 7, 8). Fichier :
 `${XDG_CONFIG_HOME:-$HOME/.config}/herdr/plugins/config/claude-usage/config.toml`
 (crée le dossier au besoin).
 
@@ -80,6 +81,7 @@ Seulement si une réponse diffère du défaut (questions 1, 6, 7). Fichier :
 language = "es"          # auto, en, fr, es
 show_cost = false
 space_position = "keep"  # top, keep
+alerts = [70, 90]        # [] : aucune alerte
 ```
 
 N'écris que les clés utiles. Si le fichier existe, modifie seulement ces clés et
@@ -93,6 +95,13 @@ conserve le reste. Toutes les options sont décrites dans `config.example.toml`.
 
 Passe toujours `--statusline` ou `--no-statusline` selon la réponse 5 : le script ne
 posera alors aucune question.
+
+Si la personne veut des alertes, les notifications Herdr doivent être actives
+(elles sont désactivées par défaut, et ce réglage vaut aussi pour les autres
+notifications de Herdr). Demande son accord et le mode voulu (`herdr`, `terminal` ou
+`system`), sauvegarde `~/.config/herdr/config.toml`, puis ajoute ou modifie seulement
+`delivery` dans `[ui.toast]` et lance `herdr server reload-config`. Vérifie avec
+`python3 claude_usage.py test-alert`.
 
 ## 4. Traiter les avertissements
 
