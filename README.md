@@ -113,6 +113,22 @@ Each threshold is reported once per limit window. Alerts are sent by the "✻ Cl
 space, so it has to be open, and they rely on the limit readings described in
 [How it works](#how-it-works): with the status line tap they are up to date.
 
+## Forecast
+
+Under each limit, the dashboard says where the current pace leads: either
+`limit reached around 16:40`, when that happens before the reset, or `~62% at reset`.
+When the 5-hour session is on track to run out, the sidebar shows the time too
+(`5h 72% →16:40`), and alerts mention it.
+
+- **5-hour session**: pace of the last hour, from readings saved while the space or the
+  dashboard is open; with less than 15 minutes of history, the average since the window
+  started.
+- **Weekly limits**: average since the window started (nights and breaks included),
+  shown after the first day.
+
+It is an extrapolation, not a promise. Nothing is shown when the reading is older than
+`stale_limits_minutes`, so the status line tap helps a lot here.
+
 ## Language
 
 The interface (space, sidebar, dashboard, status line, installer) is available in

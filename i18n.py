@@ -160,6 +160,10 @@ MESSAGES = {
                           'Activez-les dans le config.toml de Herdr :\n  [ui.toast]\n  delivery = "herdr"  # ou "terminal", "system"',
                           'Actívelas en el config.toml de Herdr:\n  [ui.toast]\n  delivery = "herdr"  # o "terminal", "system"'),
 
+    # Prévision
+    "forecast_hit": ("limit reached around {when}", "limite atteinte vers {when}", "límite alcanzado hacia {when}"),
+    "forecast_at_reset": ("~{pct}% at reset", "~{pct} % au reset", "~{pct} % al reinicio"),
+
     # setup_helper.py
     "backup": ("  backup: {path}", "  sauvegarde : {path}", "  copia de seguridad: {path}"),
     "need_tomllib": ("Python 3.11+ is required to edit config.toml (tomllib module).",
